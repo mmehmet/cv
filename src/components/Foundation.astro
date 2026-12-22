@@ -1,0 +1,214 @@
+---
+import '../styles/foundation.css';
+import projects from '../data/projects.json';
+---
+
+<section id="foundation" class="foundation" data-foundation-stage aria-label="Foundation">
+  <article class="foundation__panel" data-foundation-panel>
+    <div class="foundation__visual">
+      <picture>
+        <source media="(max-width: 700px)" srcset="/images/story/harvey-resp.webp" />
+        <img
+          src="/images/story/harvey.webp"
+          alt="Two suited colleagues reviewing a candidate on a tablet"
+        />
+      </picture>
+    </div>
+
+    <div class="foundation__copy">
+      <p>
+        “This guy has a solid foundation and he builds AI projects for fun.
+        Why isn&rsquo;t he working for us?”
+      </p>
+    </div>
+
+    <button
+      class="foundation__back"
+      type="button"
+      aria-label="Return to the Experience index"
+    />
+
+    <button
+      class="foundation__forward"
+      type="button"
+      aria-label="View projects, education, and links"
+    />
+  </article>
+
+  <div
+    class="foundation__grid fullscreen-grid"
+    data-foundation-grid
+    aria-label="Projects, education, and links"
+    hidden
+  >
+    {
+      projects.map((project, index) => (
+        <article class={`foundation-tile foundation-tile--project foundation-tile--${index + 1} fullscreen-grid__item`}>
+          <h2>{project.name}</h2>
+          <p>{project.description}</p>
+        </article>
+      ))
+    }
+
+    <article class="foundation-tile foundation-tile--education fullscreen-grid__item">
+      <span class="foundation-tile__label">Education</span>
+
+      <div class="foundation-tile__degrees">
+        <div class="foundation-degree">
+          <strong>MA</strong>
+          <div>
+            <h2>Cognitive Science</h2>
+            <p>University of New South Wales</p>
+          </div>
+        </div>
+
+        <div class="foundation-degree">
+          <strong>BSc</strong>
+          <div>
+            <h2>Science &amp; Mathematics</h2>
+            <span>Computing major</span>
+            <p>University of New South Wales</p>
+          </div>
+        </div>
+      </div>
+    </article>
+
+    <a class="foundation-tile foundation-tile--blank fullscreen-grid__item" href="/demo" aria-label="Open demo"></a>
+
+    <nav class="foundation-tile foundation-tile--links fullscreen-grid__item" aria-label="Links">
+      <span class="foundation-tile__label">Links</span>
+      <a href="/downloads/MMCV.pdf" download>Download CV</a>
+      <a href="https://github.com/mmehmet" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://www.linkedin.com/in/micmehmet" target="_blank" rel="noopener noreferrer">LinkedIn</a>
+    </nav>
+  </div>
+</section>
+
+<script>
+  import {
+    createWheelStepDetector,
+    lockWheelRouteNavigation,
+    wheelRouteNavigationIsLocked,
+  } from '../scripts/wheel-navigation';
+
+  const foundation = document.querySelector<HTMLElement>('[data-foundation-stage]');
+  const mobileQuery = window.matchMedia('(max-width: 700px)');
+  const panel = document.querySelector<HTMLElement>('[data-foundation-panel]');
+  const grid = document.querySelector<HTMLElement>('[data-foundation-grid]');
+  const back = document.querySelector<HTMLButtonElement>('.foundation__back');
+  const forward = document.querySelector<HTMLButtonElement>('.foundation__forward');
+  const navigationWindow = window as typeof window & {
+    __foundationNavigationController?: AbortController;
+  };
+  navigationWindow.__foundationNavigationController?.abort();
+  const navigationController = new AbortController();
+  navigationWindow.__foundationNavigationController = navigationController;
+  const navigationSignal = navigationController.signal;
+  let gridVisible = false;
+  const detectWheelStep = createWheelStepDetector();
+  let touchStartY = 0;
+  let touchCurrentY = 0;
+  let touchStartX = 0;
+  let touchCurrentX = 0;
+  const syncFoundationUrl = () => {
+    const target = gridVisible ? '/foundation#grid' : '/foundation';
+    if (`${window.location.pathname}${window.location.hash}` !== target) {
+      window.history.replaceState(window.history.state, '', target);
+    }
+  };
+
+  const showGrid = () => {
+    if (!panel || !grid || gridVisible) return;
+    panel.setAttribute('hidden', '');
+    grid.removeAttribute('hidden');
+    gridVisible = true;
+    syncFoundationUrl();
+  };
+
+  const showPanel = () => {
+    if (!panel || !grid || !gridVisible) return;
+    grid.setAttribute('hidden', '');
+    panel.removeAttribute('hidden');
+    gridVisible = false;
+    syncFoundationUrl();
+  };
+
+  const showExperienceIndex = (wheelDirection = 0) => {
+    lockWheelRouteNavigation(wheelDirection);
+    window.location.assign('/experience');
+  };
+
+  back?.addEventListener('click', () => showExperienceIndex(), { signal: navigationSignal });
+  forward?.addEventListener('click', showGrid, { signal: navigationSignal });
+
+  window.addEventListener('wheel', (event) => {
+    if (!foundation) return;
+
+    event.preventDefault();
+    event.stopImmediatePropagation();
+
+    const direction = detectWheelStep(event, mobileQuery.matches);
+    if (!direction || wheelRouteNavigationIsLocked(direction)) return;
+
+    if (gridVisible) {
+      if (direction < 0) showExperienceIndex(direction);
+    } else if (direction < 0) {
+      showExperienceIndex(direction);
+    } else {
+      showGrid();
+    }
+
+  }, { passive: false, capture: true, signal: navigationSignal });
+
+  foundation?.addEventListener('touchstart', (event) => {
+    touchStartX = event.touches[0]?.clientX ?? 0;
+    touchCurrentX = touchStartX;
+    touchStartY = event.touches[0]?.clientY ?? 0;
+    touchCurrentY = touchStartY;
+  }, { passive: true, signal: navigationSignal });
+
+  foundation?.addEventListener('touchmove', (event) => {
+    touchCurrentX = event.touches[0]?.clientX ?? touchCurrentX;
+    touchCurrentY = event.touches[0]?.clientY ?? touchCurrentY;
+    const horizontalDistance = Math.abs(touchStartX - touchCurrentX);
+    const verticalDistance = Math.abs(touchStartY - touchCurrentY);
+    if (verticalDistance > 8 || (mobileQuery.matches && horizontalDistance > 8)) event.preventDefault();
+  }, { passive: false, signal: navigationSignal });
+
+  foundation?.addEventListener('touchend', () => {
+    const horizontalDistance = touchStartX - touchCurrentX;
+    const verticalDistance = touchStartY - touchCurrentY;
+    const distance = mobileQuery.matches && Math.abs(horizontalDistance) > Math.abs(verticalDistance)
+      ? horizontalDistance
+      : verticalDistance;
+    if (Math.abs(distance) < 45) return;
+
+    const direction = Math.sign(distance);
+    if (gridVisible) {
+      if (direction < 0) showExperienceIndex();
+    } else if (direction < 0) {
+      showExperienceIndex();
+    } else {
+      showGrid();
+    }
+  }, { signal: navigationSignal });
+
+  document.addEventListener('keydown', (event) => {
+    if (['ArrowDown', 'PageDown', ' '].includes(event.key)) {
+      event.preventDefault();
+      if (!gridVisible) showGrid();
+    }
+
+    if (['ArrowUp', 'PageUp'].includes(event.key)) {
+      event.preventDefault();
+      showExperienceIndex();
+    }
+  }, { signal: navigationSignal });
+
+  if (window.location.hash === '#grid') showGrid();
+
+  window.addEventListener('hashchange', () => {
+    if (window.location.hash === '#grid') showGrid();
+    else showPanel();
+  }, { signal: navigationSignal });
+</script>

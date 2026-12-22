@@ -1,0 +1,354 @@
+---
+import '../styles/experience.css';
+import companies from '../data/companies.json';
+import experience from '../data/experience.json';
+
+const formatYear = (value: string | null) => {
+  if (!value) return 'Present';
+  return value.slice(0, 4);
+};
+
+const visibleExperience = experience;
+const tickerCopies = 3;
+---
+
+<section id="experience" class="experience section section--light">
+  <div id="experience-slides" class="experience__deck">
+    <div class="experience__home">
+      <div class="experience__index fullscreen-grid" aria-label="Select an employer">
+        <a
+          class="experience__intro-tile fullscreen-grid__item"
+          href="/foundation"
+          aria-label="Continue to Foundation"
+        >
+          <div class="experience__copy">
+            <p class="eyebrow">Mic Mehmet: Senior Software Engineer</p>
+          </div>
+
+          <div class="experience__image" aria-hidden="true">
+            <img src="/images/mic.webp" alt="Mic" />
+          </div>
+        </a>
+
+        {
+          visibleExperience.map((item, index) => (
+            <button
+              class="experience-index-card fullscreen-grid__item"
+              type="button"
+              data-experience-target={index + 1}
+            >
+              <span class="experience-index-card__dates">
+                {formatYear(item.start)}
+              </span>
+              <strong>{item.company}</strong>
+              <span class="experience-index-card__summary">
+                {item.summary}
+              </span>
+            </button>
+          ))
+        }
+      </div>
+
+      <div class="experience-ticker" aria-label="Select an employer by logo">
+        <div class="experience-ticker__track">
+          {
+            Array.from({ length: tickerCopies }).map((_, groupIndex) => (
+              <div
+                class="experience-ticker__group"
+                aria-hidden={groupIndex > 0 ? 'true' : undefined}
+              >
+                {
+                  companies.map((company, index) => (
+                    <button
+                      class="experience-ticker__item"
+                      type="button"
+                      data-experience-target={index + 1}
+                      tabindex={groupIndex > 0 ? '-1' : undefined}
+                    >
+                      <img src={company.logo} alt="" />
+                      <span>{company.name}</span>
+                    </button>
+                  ))
+                }
+              </div>
+            ))
+          }
+        </div>
+      </div>
+    </div>
+
+    <dialog class="experience-modal" aria-label="Experience details" tabindex="-1">
+      {
+        visibleExperience.map((item, index) => (
+          <article
+            id={index === visibleExperience.length - 1 ? 'final' : `experience-slide-${index + 1}`}
+            class:list={[
+              'experience-panel',
+              {
+                'experience-panel--dense': item.description.length > 800,
+                'experience-panel--very-dense': item.description.length > 1000,
+              },
+            ]}
+            data-experience-panel
+            aria-labelledby={`experience-panel-title-${index + 1}`}
+            hidden
+          >
+            <header class="experience-panel__header">
+              <img src={companies[index].logo} alt="" aria-hidden="true" />
+              <div class="experience-panel__heading">
+                <h2 id={`experience-panel-title-${index + 1}`}>{item.company}</h2>
+              </div>
+              <button
+                class="experience-panel__close"
+                type="button"
+                data-experience-close
+                aria-label="Close experience details"
+              >
+                <span aria-hidden="true">×</span>
+              </button>
+            </header>
+
+            <div class="experience-panel__body">
+              <div class="experience-panel__content">
+                <ul class="experience-panel__roles" aria-label="Roles">
+                  {item.roles.map((role) => <li>{role}</li>)}
+                </ul>
+                <p class="experience-panel__description">
+                  {item.description}
+                </p>
+              </div>
+            </div>
+
+            <footer class="experience-panel__footer">
+              <span class="experience-panel__dates">
+                {formatYear(item.start)} – {formatYear(item.end)}
+              </span>
+
+              <div class="experience-panel__tags">
+                {
+                  item.technologies.slice(0, 4).map((technology) => (
+                    <span>{technology}</span>
+                  ))
+                }
+              </div>
+            </footer>
+          </article>
+        ))
+      }
+
+      <button
+        class="experience-modal__nav-button experience-modal__nav-button--previous"
+        type="button"
+        data-experience-previous
+        aria-label="View previous experience"
+      >
+        <span aria-hidden="true">←</span>
+      </button>
+
+      <button
+        class="experience-modal__nav-button experience-modal__nav-button--next"
+        type="button"
+        data-experience-next
+        aria-label="View next experience"
+      >
+        <span aria-hidden="true">→</span>
+      </button>
+    </dialog>
+  </div>
+</section>
+
+<script>
+  import {
+    createWheelStepDetector,
+    lockWheelRouteNavigation,
+    wheelRouteNavigationIsLocked,
+  } from '../scripts/wheel-navigation';
+
+  const section = document.querySelector<HTMLElement>('.experience');
+  const mobileQuery = window.matchMedia('(max-width: 700px)');
+  const modal = document.querySelector<HTMLDialogElement>('.experience-modal');
+  const panels = Array.from(document.querySelectorAll<HTMLElement>('[data-experience-panel]'));
+  const indexCards = document.querySelectorAll<HTMLButtonElement>('[data-experience-target]');
+  const closeButtons = document.querySelectorAll<HTMLButtonElement>('[data-experience-close]');
+  const previousButton = document.querySelector<HTMLButtonElement>('[data-experience-previous]');
+  const nextButton = document.querySelector<HTMLButtonElement>('[data-experience-next]');
+  const navigationWindow = window as typeof window & {
+    __experienceNavigationController?: AbortController;
+  };
+  navigationWindow.__experienceNavigationController?.abort();
+  const navigationController = new AbortController();
+  navigationWindow.__experienceNavigationController = navigationController;
+  const navigationSignal = navigationController.signal;
+  let activeIndex = -1;
+  const detectWheelStep = createWheelStepDetector();
+  let touchStartY = 0;
+  let touchCurrentY = 0;
+  let touchStartX = 0;
+  let touchCurrentX = 0;
+  const syncPanelUrl = () => {
+    const target = activeIndex === panels.length - 1
+      ? '/experience#final'
+      : '/experience';
+
+    if (`${window.location.pathname}${window.location.hash}` !== target) {
+      window.history.replaceState(window.history.state, '', target);
+    }
+  };
+
+  const syncNavigationButtons = () => {
+    if (previousButton) previousButton.disabled = activeIndex <= 0;
+    if (nextButton) nextButton.disabled = activeIndex < 0 || activeIndex >= panels.length - 1;
+  };
+
+  const showPanel = (nextIndex: number) => {
+    if (!modal || nextIndex < 0 || nextIndex >= panels.length || nextIndex === activeIndex) return;
+
+    panels[activeIndex]?.setAttribute('hidden', '');
+    panels[activeIndex]?.setAttribute('aria-hidden', 'true');
+    activeIndex = nextIndex;
+    panels[activeIndex]?.removeAttribute('hidden');
+    panels[activeIndex]?.setAttribute('aria-hidden', 'false');
+    modal.setAttribute('aria-labelledby', `experience-panel-title-${activeIndex + 1}`);
+    syncNavigationButtons();
+
+    if (!modal.open) modal.showModal();
+    modal.focus({ preventScroll: true });
+    syncPanelUrl();
+  };
+
+  const closeModal = () => {
+    if (!modal || activeIndex < 0) return;
+
+    panels[activeIndex]?.setAttribute('hidden', '');
+    panels[activeIndex]?.setAttribute('aria-hidden', 'true');
+    activeIndex = -1;
+    if (modal.open) modal.close();
+    syncPanelUrl();
+  };
+
+  const showFinalStoryPanel = (wheelDirection = 0) => {
+    lockWheelRouteNavigation(wheelDirection);
+    window.location.assign('/#final');
+  };
+
+  const showFoundation = (wheelDirection = 0) => {
+    lockWheelRouteNavigation(wheelDirection);
+    window.location.assign('/foundation');
+  };
+
+  indexCards.forEach((card) => {
+    card.addEventListener('click', () => {
+      showPanel(Number(card.dataset.experienceTarget) - 1);
+    }, { signal: navigationSignal });
+  });
+
+  closeButtons.forEach((button) => {
+    button.addEventListener('click', closeModal, { signal: navigationSignal });
+  });
+
+  previousButton?.addEventListener('click', () => {
+    showPanel(activeIndex - 1);
+  }, { signal: navigationSignal });
+
+  nextButton?.addEventListener('click', () => {
+    showPanel(activeIndex + 1);
+  }, { signal: navigationSignal });
+
+  modal?.addEventListener('click', (event) => {
+    if (event.target === modal) closeModal();
+  }, { signal: navigationSignal });
+
+  modal?.addEventListener('cancel', (event) => {
+    event.preventDefault();
+    closeModal();
+  }, { signal: navigationSignal });
+
+  window.addEventListener('wheel', (event) => {
+    if (!section) return;
+
+    event.preventDefault();
+    event.stopImmediatePropagation();
+
+    const direction = detectWheelStep(event, mobileQuery.matches);
+    if (!direction || wheelRouteNavigationIsLocked(direction)) return;
+
+    if (modal?.open) {
+      const nextIndex = activeIndex + direction;
+      if (nextIndex >= 0 && nextIndex < panels.length) showPanel(nextIndex);
+    } else if (direction < 0) {
+      showFinalStoryPanel(direction);
+    } else {
+      showFoundation(direction);
+    }
+
+  }, { passive: false, capture: true, signal: navigationSignal });
+
+  section?.addEventListener('touchstart', (event) => {
+    touchStartX = event.touches[0]?.clientX ?? 0;
+    touchCurrentX = touchStartX;
+    touchStartY = event.touches[0]?.clientY ?? 0;
+    touchCurrentY = touchStartY;
+  }, { passive: true, signal: navigationSignal });
+
+  section?.addEventListener('touchmove', (event) => {
+    touchCurrentX = event.touches[0]?.clientX ?? touchCurrentX;
+    touchCurrentY = event.touches[0]?.clientY ?? touchCurrentY;
+    const horizontalDistance = Math.abs(touchStartX - touchCurrentX);
+    const verticalDistance = Math.abs(touchStartY - touchCurrentY);
+    if (verticalDistance > 8 || (mobileQuery.matches && horizontalDistance > 8)) event.preventDefault();
+  }, { passive: false, signal: navigationSignal });
+
+  section?.addEventListener('touchend', () => {
+    const horizontalDistance = touchStartX - touchCurrentX;
+    const verticalDistance = touchStartY - touchCurrentY;
+    const distance = mobileQuery.matches && Math.abs(horizontalDistance) > Math.abs(verticalDistance)
+      ? horizontalDistance
+      : verticalDistance;
+    if (Math.abs(distance) < 45) return;
+
+    const direction = Math.sign(distance);
+
+    if (modal?.open) {
+      const nextIndex = activeIndex + direction;
+      if (nextIndex >= 0 && nextIndex < panels.length) showPanel(nextIndex);
+    } else if (direction < 0) {
+      showFinalStoryPanel();
+    } else {
+      showFoundation();
+    }
+  }, { signal: navigationSignal });
+
+  document.addEventListener('keydown', (event) => {
+    if (!section || document.body.classList.contains('story-active')) return;
+
+    const bounds = section.getBoundingClientRect();
+    const experienceIsVisible = bounds.top <= 1 && bounds.bottom >= window.innerHeight - 1;
+    if (!experienceIsVisible) return;
+
+    if (event.key === 'Escape' && modal?.open) {
+      event.preventDefault();
+      closeModal();
+      return;
+    }
+
+    if (['ArrowDown', 'PageDown', ' '].includes(event.key)) {
+      event.preventDefault();
+      if (!modal?.open) showFoundation();
+      else if (activeIndex < panels.length - 1) showPanel(activeIndex + 1);
+    }
+
+    if (['ArrowUp', 'PageUp'].includes(event.key)) {
+      event.preventDefault();
+      if (!modal?.open) showFinalStoryPanel();
+      else if (activeIndex > 0) showPanel(activeIndex - 1);
+    }
+  }, { signal: navigationSignal });
+
+  if (window.location.hash === '#final') {
+    showPanel(panels.length - 1);
+  }
+
+  window.addEventListener('hashchange', () => {
+    if (window.location.hash === '#final') showPanel(panels.length - 1);
+  }, { signal: navigationSignal });
+</script>
